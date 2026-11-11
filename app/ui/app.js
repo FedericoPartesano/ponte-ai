@@ -32,8 +32,9 @@ function schedaConnessione(c, claudeOk) {
   const riga = el('div', 'conn');
   const info = el('div', 'info');
   const pill = el('span', 'pillola ' + classe);
-  pill.append(el('i'), document.createTextNode(c.stato === 'connesso' && c.inUso ? 'Sto lavorando per te…' : testo));
+  pill.append(el('i'), document.createTextNode(c.stato === 'connesso' && c.inUso ? `Sto lavorando per te… (${c.inUso} di ${c.maxRun})` : testo));
   info.append(el('div', 'nome', c.nome), el('div', 'indirizzo', `${c.utente} · ${c.server}`), pill);
+  if (c.ultimoErrore) info.append(el('div', 'errore-run', `Ultima richiesta non riuscita: ${c.ultimoErrore}`));
   info.title = c.dettaglio || c.server;
 
   const sw = el('button', 'interruttore');
@@ -77,6 +78,12 @@ function disegna(nuovo) {
   $('riepilogo').className = 'riepilogo ' + rc;
   $('r-titolo').textContent = rt;
   $('r-frase').textContent = rf;
+
+  const av = $('avviso');
+  av.hidden = !s.avviso;
+  av.textContent = !s.avviso ? '' : s.avviso.kind === 'corrupt'
+    ? `Il file delle impostazioni era danneggiato: ho ripartito da zero e conservato una copia${s.avviso.file ? ` (${s.avviso.file})` : ''}. Aggiungi di nuovo le applicazioni.`
+    : `Non riesco a salvare le impostazioni (${s.avviso.detail}): le modifiche andranno perse alla chiusura.`;
 
   const sp = $('claude-spunta');
   sp.className = 'spunta ' + (claudeOk ? 'ok' : claude.stato === 'controllo' ? 'att' : 'err');

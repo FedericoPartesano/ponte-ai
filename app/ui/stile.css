@@ -111,3 +111,6 @@ input:focus,select:focus{border-color:var(--accento);box-shadow:0 0 0 3px color-
 .term .freccia{width:10px;flex:none;color:var(--muto)}
 .term .riga:not(.espandibile){padding-left:18px}
 .term pre.contenuto{margin:2px 0 6px 18px;padding:8px 10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;border-radius:8px;background:var(--card);border:1px solid var(--bordo);color:var(--testo);font:inherit}
+
+.avviso{padding:12px 14px;border-radius:12px;margin-bottom:14px;font-size:13px;background:var(--err-bg);border:1px solid rgba(248,113,113,.28);color:var(--testo)}
+.errore-run{color:var(--err);font-size:12px;margin-top:4px;overflow-wrap:anywhere}

@@ -9,6 +9,7 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist": "node scripts/dist-win.mjs",
     "dist:linux": "electron-builder --linux AppImage --publish never"
   },
@@ -26,6 +27,7 @@
     "productName": "Tunnet AI",
     "files": [
       "main.mjs",
+      "config.mjs",
       "preload.cjs",
       "ui/**",
       "icon.png"

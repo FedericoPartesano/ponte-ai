@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "start": "npm start --workspace app",
-    "test": "npm test --workspace core --workspace server",
+    "test": "npm test --workspace core --workspace server --workspace app",
     "dist": "npm run dist --workspace app"
   }
 }

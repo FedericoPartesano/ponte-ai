@@ -1,9 +1,10 @@
 import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import spawn from 'cross-spawn';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadConfig, saveConfig } from './config.mjs';
 import { creaPonte, login, nuovoCodice, formattaCodice } from '@tunnet-ai/core/ponte.mjs';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -14,18 +15,17 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 // ---- configurazione: piu' connessioni (una per server/progetto).
 // La password e cifrata con il sistema (Windows); dove non si puo, resta in chiaro con permessi 0600.
-let cfg = { connessioni: [], avvioAuto: true, codice: '' };
-try {
-  const letto = JSON.parse(readFileSync(fileConfig(), 'utf8'));
-  cfg = { ...cfg, ...letto };
-  // Versione 0.1: una sola connessione nei campi piatti.
-  if (letto.server && letto.utente && !letto.connessioni) {
-    cfg.connessioni = [{ id: randomUUID(), nome: 'Server', server: letto.server, utente: letto.utente, password: letto.password, acceso: letto.acceso !== false }];
-  }
-} catch { /* prima volta */ }
-const salva = () => writeFileSync(fileConfig(), JSON.stringify({ connessioni: cfg.connessioni, avvioAuto: cfg.avvioAuto, codice: cfg.codice }), { mode: 0o600 });
+// File corrotto: copia di backup e avviso in UI (vedi config.mjs), mai una sovrascrittura silenziosa.
+const MAX_RUN = 4; // richieste di claude contemporanee per connessione
+const loaded = loadConfig(fileConfig());
+let cfg = loaded.config;
+let avviso = loaded.warning; // { kind: 'corrupt' | 'save', ... } mostrato in cima alla finestra
+const salva = () => {
+  try { saveConfig(fileConfig(), cfg); if (avviso?.kind === 'save') avviso = null; }
+  catch (e) { avviso = { kind: 'save', detail: e.message }; }
+};
 // Codice di abbinamento: uno per installazione, fisso. Il server instrada le chat per utente + codice.
-if (!cfg.codice) { cfg.codice = nuovoCodice(); try { salva(); } catch { /* si riprova al prossimo salvataggio */ } }
+if (!cfg.codice) { cfg.codice = nuovoCodice(); salva(); }
 // Senza portachiavi (es. Linux/WSL) la password resta in chiaro nel file, leggibile solo dal tuo utente (0600).
 const cifra = (p) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(p).toString('base64') : `chiaro:${Buffer.from(p).toString('base64')}`);
 const decifra = (c) => {
@@ -63,9 +63,9 @@ let uscita = false;
 
 const statoConn = (c) => {
   const l = live.get(c.id);
-  return { id: c.id, nome: c.nome, server: c.server, utente: c.utente, acceso: c.acceso, stato: l?.conn.stato ?? 'spento', dettaglio: l?.conn.dettaglio ?? '', inUso: l?.inUso ?? 0 };
+  return { id: c.id, nome: c.nome, server: c.server, utente: c.utente, acceso: c.acceso, stato: l?.conn.stato ?? 'spento', dettaglio: l?.conn.dettaglio ?? '', inUso: l?.inUso ?? 0, maxRun: MAX_RUN, ultimoErrore: l?.ultimoErrore ?? '' };
 };
-const stato = () => ({ connessioni: cfg.connessioni.map(statoConn), avvioAuto: cfg.avvioAuto, codice: formattaCodice(cfg.codice), claude, serverIT: serverDellIT() });
+const stato = () => ({ connessioni: cfg.connessioni.map(statoConn), avvioAuto: cfg.avvioAuto, codice: formattaCodice(cfg.codice), claude, serverIT: serverDellIT(), avviso: avviso && { kind: avviso.kind, file: avviso.backup ? basename(avviso.backup) : '', detail: avviso.detail ?? '' } });
 
 function aggiorna() {
   win?.webContents.send('stato', stato());
@@ -112,18 +112,23 @@ function fermaTutti() { for (const id of [...live.keys()]) ferma(id); }
 function avvia(c) {
   ferma(c.id);
   if (!c.acceso) return aggiorna();
-  const l = { ponte: null, conn: { stato: 'connessione', dettaglio: '' }, inUso: 0 };
+  const l = { ponte: null, conn: { stato: 'connessione', dettaglio: '' }, inUso: 0, ultimoErrore: '' };
   live.set(c.id, l);
   l.ponte = creaPonte({
     server: c.server,
     code: cfg.codice,
+    maxRuns: MAX_RUN,
     getToken: () => login(c.server, c.utente, decifra(c)),
     onStato: (s, d) => { l.conn = { stato: s === 'connesso' ? 'connesso' : s === 'errore' ? 'errore' : 'connessione', dettaglio: d ?? '' }; aggiorna(); },
     onTraffico: (v) => {
       const voce = { id: ++idTraffico, conn: c.nome, ...v, runId: v.runId?.slice(0, 8) };
+      // Un run finito male resta visibile sulla scheda della connessione finche' il successivo non va a buon fine.
+      if (v.dir === 'out' && v.tipo === 'risposta completa') l.ultimoErrore = v.errore ? (v.contenuto ?? 'Richiesta fallita').slice(0, 200) : '';
+      else if (v.dir === 'out' && v.tipo === 'error') l.ultimoErrore = (v.contenuto ?? 'Richiesta fallita').slice(0, 200);
       traffico.push(voce);
       if (traffico.length > MAX_TRAFFICO) traffico.shift();
       win?.webContents.send('traffico', voce);
+      if (v.dir === 'out' && (v.tipo === 'risposta completa' || v.tipo === 'error')) aggiorna();
     },
     onRun: (n) => { l.inUso = n; aggiorna(); },
   });
