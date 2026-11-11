@@ -53,7 +53,7 @@ export function createTranslator() {
   };
 }
 
-/** `mcp__smlbi__add_widget` -> `add_widget` */
+/** `mcp__tunnet__add_widget` -> `add_widget` */
 export function shortToolName(name) {
   return String(name).replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '');
 }

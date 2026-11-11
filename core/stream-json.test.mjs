@@ -12,7 +12,7 @@ test('testo, strumento, fine', () => {
     [{ type: 'text', text: 'Ciao' }],
   );
   assert.deepEqual(
-    t(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'mcp__smlbi__add_widget' }] } })),
+    t(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'mcp__tunnet__add_widget' }] } })),
     [{ type: 'tool', name: 'add_widget', phase: 'start' }],
   );
   assert.deepEqual(

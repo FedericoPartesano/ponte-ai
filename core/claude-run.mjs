@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createTranslator } from './stream-json.mjs';
 
+// Name under which the remote MCP server is registered for claude; tool names become `mcp__<name>__<tool>`.
+const MCP_SERVER = 'tunnet';
+
 /** Error of `claude --resume` when the session does not exist on this PC. */
 export const isSessionMissing = (text) => /no conversation found/i.test(String(text ?? ''));
 
@@ -38,13 +41,13 @@ export async function runClaude(opts) {
 }
 
 async function spawnClaude({ prompt, token, mcpUrl, sessionId, onEvent, onClose }) {
-  const workDir = await mkdtemp(join(tmpdir(), 'smlbi-bridge-'));
+  const workDir = await mkdtemp(join(tmpdir(), 'tunnet-ai-'));
   const configPath = join(workDir, 'mcp-config.json');
-  await writeFile(configPath, JSON.stringify({ mcpServers: { smlbi: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } }));
+  await writeFile(configPath, JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: 'http', url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } }));
   const args = [
     '-p', prompt.replace(/\s+/g, ' ').trim(),
     '--mcp-config', configPath, '--strict-mcp-config',
-    '--allowedTools', 'mcp__smlbi',
+    '--allowedTools', `mcp__${MCP_SERVER}`,
     '--permission-mode', 'auto',
     '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--restricted',
