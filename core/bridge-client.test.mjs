@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
-import { creaPonte } from './ponte.mjs';
+import { createBridge } from './bridge-client.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CODE = 'ABCD2345';
@@ -47,35 +47,40 @@ function startServer(port = 0, accept = (auth) => Boolean(auth.token)) {
     state.sockets.push(socket);
     socket.on('event', (e) => state.events.push(e));
   });
-  return new Promise((resolve) => http.listen(port, '127.0.0.1', () => { state.port = http.address().port; resolve(state); }));
+  // Rebinding a port right after closing it can briefly fail with EADDRINUSE: retry.
+  const listen = (resolve, attempts = 20) => {
+    http.once('error', (e) => { if (e.code === 'EADDRINUSE' && attempts > 0) setTimeout(() => listen(resolve, attempts - 1), 100); });
+    http.listen(port, '127.0.0.1', () => { state.port = http.address().port; resolve(state); });
+  };
+  return new Promise((resolve) => listen(resolve));
 }
 const stopServer = (s) => new Promise((resolve) => { s.io.close(() => resolve()); });
 
-describe('creaPonte', () => {
+describe('createBridge', () => {
   let server;
-  let ponte;
+  let bridge;
   afterEach(async () => {
     for (const f of readdirSync(fakeDir)) if (f.startsWith('pid-')) rmSync(join(fakeDir, f)); // un test non deve vedere i pid del precedente
-    ponte?.stop();
-    ponte = undefined;
+    bridge?.stop();
+    bridge = undefined;
     if (server) await stopServer(server).catch(() => {});
     server = undefined;
   });
   after(() => { process.env.PATH = originalPath; rmSync(fakeDir, { recursive: true, force: true }); });
 
   const start = (opts = {}) => {
-    const stati = [];
-    const p = creaPonte({
+    const statuses = [];
+    const p = createBridge({
       server: `http://127.0.0.1:${server.port}`, code: CODE,
-      getToken: async () => 't1', onStato: (s, d) => stati.push([s, d]), ...opts,
+      getToken: async () => 't1', onStatus: (s, d) => statuses.push([s, d]), ...opts,
     });
-    return { p, stati };
+    return { p, statuses };
   };
   const connected = () => server.sockets.length > 0 && server.sockets.at(-1).connected;
 
   test('si connette inviando token e codice di abbinamento', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     assert.deepEqual(server.auths[0], { token: 't1', code: CODE });
   });
@@ -83,7 +88,7 @@ describe('creaPonte', () => {
   test('richiama getToken a ogni riconnessione e invia il token nuovo', async () => {
     server = await startServer();
     let n = 0;
-    ({ p: ponte } = start({ getToken: async () => `t${++n}` }));
+    ({ p: bridge } = start({ getToken: async () => `t${++n}` }));
     await waitFor(connected, 'prima connessione');
     server.sockets[0].conn.close(); // cade il trasporto: il client deve riconnettersi da solo
     await waitFor(() => server.auths.length >= 2, 'seconda autenticazione', 15000);
@@ -93,40 +98,40 @@ describe('creaPonte', () => {
   test('getToken che fallisce segnala errore e poi si collega al tentativo successivo', async () => {
     server = await startServer();
     let n = 0;
-    const { p, stati } = start({ getToken: async () => { if (++n === 1) throw new Error('login giu'); return 'buono'; } });
-    ponte = p;
+    const { p, statuses } = start({ getToken: async () => { if (++n === 1) throw new Error('login giu'); return 'buono'; } });
+    bridge = p;
     await waitFor(connected, 'connessione dopo il primo errore', 15000);
-    assert.ok(stati.some(([s, d]) => s === 'errore' && d === 'login giu'), 'errore di login segnalato');
-    assert.equal(stati.at(-1)[0], 'connesso');
+    assert.ok(statuses.some(([s, d]) => s === 'error' && d === 'login giu'), 'errore di login segnalato');
+    assert.equal(statuses.at(-1)[0], 'connected');
     assert.equal(server.auths.at(-1).token, 'buono');
   });
 
   test('token respinto dal server: errore e nuovo tentativo con token nuovo', async () => {
     let n = 0;
     server = await startServer(0, (auth) => auth.token === 'valido');
-    const { p, stati } = start({ getToken: async () => (++n === 1 ? 'scaduto' : 'valido') });
-    ponte = p;
+    const { p, statuses } = start({ getToken: async () => (++n === 1 ? 'scaduto' : 'valido') });
+    bridge = p;
     await waitFor(connected, 'connessione col token nuovo', 15000);
-    assert.ok(stati.some(([s]) => s === 'errore'));
+    assert.ok(statuses.some(([s]) => s === 'error'));
     assert.deepEqual(server.auths.map((a) => a.token), ['scaduto', 'valido']);
   });
 
-  test('server che cade e torna su: il ponte si riconnette', async () => {
+  test('server che cade e torna su: il bridge si riconnette', async () => {
     server = await startServer();
     const port = server.port;
-    const { p, stati } = start();
-    ponte = p;
+    const { p, statuses } = start();
+    bridge = p;
     await waitFor(connected, 'prima connessione');
     await stopServer(server);
-    await waitFor(() => stati.some(([s]) => s === 'scollegato'), 'segnalazione di scollegamento');
+    await waitFor(() => statuses.some(([s]) => s === 'disconnected'), 'segnalazione di scollegamento');
     server = await startServer(port);
     await waitFor(connected, 'riconnessione al server tornato', 20000);
-    assert.equal(stati.at(-1)[0], 'connesso');
+    assert.equal(statuses.at(-1)[0], 'connected');
   });
 
   test('run: avvia claude e rimanda testo e risposta finale', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-ok', prompt: 'ciao  a\ntutti', token: 'jwt' });
     await waitFor(() => server.events.some((e) => e.event.type === 'done'), 'evento done');
@@ -142,7 +147,7 @@ describe('creaPonte', () => {
   test('cancel: uccide il processo claude e segnala errore', async () => {
     server = await startServer();
     let inUso = 0;
-    ({ p: ponte } = start({ onRun: (n) => { inUso = n; } }));
+    ({ p: bridge } = start({ onRun: (n) => { inUso = n; } }));
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-hang', prompt: 'hang', token: 'jwt' });
     const pid = await waitFor(() => pidOf('hang'), 'avvio del processo');
@@ -155,17 +160,17 @@ describe('creaPonte', () => {
 
   test('stop: uccide i run in corso', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-stop', prompt: 'hang', token: 'jwt' });
     const pid = await waitFor(() => pidOf('hang'), 'avvio del processo');
-    ponte.stop();
+    bridge.stop();
     await waitFor(() => !alive(pid), 'morte del processo dopo stop');
   });
 
   test('claude che esce senza risposta: evento error con codice e stderr', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-boom', prompt: 'boom', token: 'jwt' });
     const e = await waitFor(() => server.events.find((x) => x.event.type === 'error'), 'evento error');
@@ -175,7 +180,7 @@ describe('creaPonte', () => {
 
   test('sessione non trovata: riparte senza --resume e non mostra l\'errore', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-resume', prompt: 'riprendi', token: 'jwt', sessionId: 'missing' });
     await waitFor(() => server.events.some((e) => e.event.type === 'done'), 'evento done');
@@ -188,7 +193,7 @@ describe('creaPonte', () => {
   test('sessione non trovata: onRun segnala un solo run, chiuso una volta', async () => {
     server = await startServer();
     const conteggi = [];
-    ({ p: ponte } = start({ onRun: (n) => conteggi.push(n) }));
+    ({ p: bridge } = start({ onRun: (n) => conteggi.push(n) }));
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-resume2', prompt: 'riprendi2', token: 'jwt', sessionId: 'missing' });
     await waitFor(() => server.events.some((e) => e.event.type === 'done'), 'evento done');
@@ -198,7 +203,7 @@ describe('creaPonte', () => {
 
   test('errore diverso da sessione mancante: nessun nuovo tentativo, errore mostrato', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-other', prompt: 'altro', token: 'jwt', sessionId: 'other' });
     const e = await waitFor(() => server.events.find((x) => x.event.type === 'done'), 'evento done');
@@ -209,7 +214,7 @@ describe('creaPonte', () => {
 
   test('connessione persa: i run in corso vengono annullati', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-drop', prompt: 'hang', token: 'jwt' });
     const pid = await waitFor(() => pidOf('hang'), 'avvio del processo');
@@ -219,7 +224,7 @@ describe('creaPonte', () => {
 
   test('tetto di run concorrenti: oltre il limite risponde con errore senza avviare claude', async () => {
     server = await startServer();
-    ({ p: ponte } = start({ maxRuns: 1 }));
+    ({ p: bridge } = start({ maxRuns: 1 }));
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-a', prompt: 'hang', token: 'jwt' });
     const pid = await waitFor(() => pidOf('hang'), 'primo run avviato');
@@ -233,7 +238,7 @@ describe('creaPonte', () => {
 
   test('cancel subito dopo run (processo non ancora avviato): il run non parte o viene ucciso', async () => {
     server = await startServer();
-    ({ p: ponte } = start());
+    ({ p: bridge } = start());
     await waitFor(connected, 'connessione');
     server.sockets[0].emit('run', { runId: 'run-fast', prompt: 'hang', token: 'jwt' });
     server.sockets[0].emit('cancel', { runId: 'run-fast' });

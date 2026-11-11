@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Ponte locale: collega il PC dell'utente al backend e lancia `claude` per la chat (prototipo da riga di comando)",
+  "description": "Local bridge: collega il PC dell'utente al backend e lancia `claude` per la chat (prototipo da riga di comando)",
   "bin": {
     "tunnet-ai": "bridge.mjs"
   },
