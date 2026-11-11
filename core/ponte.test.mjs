@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
@@ -55,6 +55,7 @@ describe('creaPonte', () => {
   let server;
   let ponte;
   afterEach(async () => {
+    for (const f of readdirSync(fakeDir)) if (f.startsWith('pid-')) rmSync(join(fakeDir, f)); // un test non deve vedere i pid del precedente
     ponte?.stop();
     ponte = undefined;
     if (server) await stopServer(server).catch(() => {});
@@ -89,7 +90,7 @@ describe('creaPonte', () => {
     assert.deepEqual(server.auths.map((a) => a.token), ['t1', 't2']);
   });
 
-  test('getToken che fallisce segnala errore e poi si collega al tentativo successivo', { todo: 'bug noto: dopo un handshake respinto socket.io non riprova (socket.active=false); si corregge nel task 2' }, async () => {
+  test('getToken che fallisce segnala errore e poi si collega al tentativo successivo', async () => {
     server = await startServer();
     let n = 0;
     const { p, stati } = start({ getToken: async () => { if (++n === 1) throw new Error('login giu'); return 'buono'; } });
@@ -100,7 +101,7 @@ describe('creaPonte', () => {
     assert.equal(server.auths.at(-1).token, 'buono');
   });
 
-  test('token respinto dal server: errore e nuovo tentativo con token nuovo', { todo: 'bug noto: dopo un handshake respinto socket.io non riprova (socket.active=false); si corregge nel task 2' }, async () => {
+  test('token respinto dal server: errore e nuovo tentativo con token nuovo', async () => {
     let n = 0;
     server = await startServer(0, (auth) => auth.token === 'valido');
     const { p, stati } = start({ getToken: async () => (++n === 1 ? 'scaduto' : 'valido') });
@@ -182,5 +183,62 @@ describe('creaPonte', () => {
     assert.equal(dones.length, 1);
     assert.equal(dones[0].event.isError, false);
     assert.deepEqual(calls().filter((c) => c.prompt === 'riprendi').map((c) => c.resume), ['missing', null]);
+  });
+
+  test('sessione non trovata: onRun segnala un solo run, chiuso una volta', async () => {
+    server = await startServer();
+    const conteggi = [];
+    ({ p: ponte } = start({ onRun: (n) => conteggi.push(n) }));
+    await waitFor(connected, 'connessione');
+    server.sockets[0].emit('run', { runId: 'run-resume2', prompt: 'riprendi2', token: 'jwt', sessionId: 'missing' });
+    await waitFor(() => server.events.some((e) => e.event.type === 'done'), 'evento done');
+    await sleep(300);
+    assert.deepEqual(conteggi, [1, 0]);
+  });
+
+  test('errore diverso da sessione mancante: nessun nuovo tentativo, errore mostrato', async () => {
+    server = await startServer();
+    ({ p: ponte } = start());
+    await waitFor(connected, 'connessione');
+    server.sockets[0].emit('run', { runId: 'run-other', prompt: 'altro', token: 'jwt', sessionId: 'other' });
+    const e = await waitFor(() => server.events.find((x) => x.event.type === 'done'), 'evento done');
+    assert.equal(e.event.isError, true);
+    await sleep(300);
+    assert.deepEqual(calls().filter((c) => c.prompt === 'altro').map((c) => c.resume), ['other']);
+  });
+
+  test('connessione persa: i run in corso vengono annullati', async () => {
+    server = await startServer();
+    ({ p: ponte } = start());
+    await waitFor(connected, 'connessione');
+    server.sockets[0].emit('run', { runId: 'run-drop', prompt: 'hang', token: 'jwt' });
+    const pid = await waitFor(() => pidOf('hang'), 'avvio del processo');
+    server.sockets[0].conn.close();
+    await waitFor(() => !alive(pid), 'morte del processo dopo la perdita di connessione');
+  });
+
+  test('tetto di run concorrenti: oltre il limite risponde con errore senza avviare claude', async () => {
+    server = await startServer();
+    ({ p: ponte } = start({ maxRuns: 1 }));
+    await waitFor(connected, 'connessione');
+    server.sockets[0].emit('run', { runId: 'run-a', prompt: 'hang', token: 'jwt' });
+    const pid = await waitFor(() => pidOf('hang'), 'primo run avviato');
+    server.sockets[0].emit('run', { runId: 'run-b', prompt: 'secondo', token: 'jwt' });
+    const e = await waitFor(() => server.events.find((x) => x.runId === 'run-b'), 'errore del secondo run');
+    assert.equal(e.event.type, 'error');
+    assert.match(e.event.message, /troppe richieste/i);
+    assert.equal(calls().some((c) => c.prompt === 'secondo'), false);
+    assert.ok(alive(pid), 'il primo run continua');
+  });
+
+  test('cancel subito dopo run (processo non ancora avviato): il run non parte o viene ucciso', async () => {
+    server = await startServer();
+    ({ p: ponte } = start());
+    await waitFor(connected, 'connessione');
+    server.sockets[0].emit('run', { runId: 'run-fast', prompt: 'hang', token: 'jwt' });
+    server.sockets[0].emit('cancel', { runId: 'run-fast' });
+    await sleep(1500);
+    const pid = pidOf('hang');
+    if (pid) assert.equal(alive(pid), false);
   });
 });

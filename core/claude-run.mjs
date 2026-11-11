@@ -5,21 +5,34 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { creaTraduttore } from './stream-json.mjs';
 
-/** Come ChatService, ma in streaming. Vedi i commenti di chat.service.ts per il perche' di ogni flag. */
+/** Errore di `claude --resume` quando la sessione non esiste su questo PC. */
+export const sessioneMancante = (testo) => /no conversation found/i.test(String(testo ?? ''));
+
+/**
+ * Come ChatService, ma in streaming. Vedi i commenti di chat.service.ts per il perche' di ogni flag.
+ * Se la sessione da riprendere non esiste su questo PC (nata sul server o su un altro PC) si riparte da zero:
+ * l'errore del primo tentativo non arriva a `onEvent` e `onClose` scatta una sola volta, alla fine dell'ultimo processo.
+ */
 export async function avviaClaude(opts) {
-  const { sessionId, onEvent } = opts;
+  const { sessionId, onEvent, onClose } = opts;
   if (!sessionId) return avvia(opts);
-  // La sessione puo' non esistere su questo PC (nata sul server o su un altro PC): si riparte da zero.
   let corrente;
   let annullata = false;
-  const avviaDi = async (id, filtra) => avvia({ ...opts, sessionId: id, onEvent: filtra });
-  corrente = await avviaDi(sessionId, (e) => {
-    if (e.type === 'done' && e.isError && !annullata) {
-      console.log('[ponte] sessione non trovata su questo PC, riparto senza --resume');
-      avviaDi(undefined, onEvent).then((r) => { corrente = r; });
-      return;
-    }
-    onEvent(e);
+  let riprovo = false;
+  corrente = await avvia({
+    ...opts,
+    onEvent: (e) => {
+      if (e.type === 'done' && e.isError && !annullata && !riprovo && sessioneMancante(e.reply)) {
+        riprovo = true;
+        console.log('[ponte] sessione non trovata su questo PC, riparto senza --resume');
+        avvia({ ...opts, sessionId: undefined })
+          .then((r) => { corrente = r; if (annullata) r.annulla(); })
+          .catch((err) => { onEvent({ type: 'error', message: String(err.message ?? err) }); onClose?.(); });
+        return;
+      }
+      onEvent(e);
+    },
+    onClose: () => { if (!riprovo) onClose?.(); },
   });
   return { annulla: () => { annullata = true; corrente.annulla(); } };
 }
@@ -45,7 +58,7 @@ async function avvia({ prompt, token, mcpUrl, sessionId, onEvent, onClose }) {
   let stderr = '';
   child.stderr.on('data', (c) => { stderr += c; });
   createInterface({ input: child.stdout }).on('line', (riga) => {
-    if (process.env.SMLBI_DEBUG || riga.includes('"type":"result"')) console.log('[claude]', riga.slice(0, 3000));
+    if (process.env.SMLBI_DEBUG) console.log('[claude]', riga.slice(0, 3000));
     for (const e of traduci(riga)) {
       if (e.type === 'done') finito = true;
       onEvent(e);
