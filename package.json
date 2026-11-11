@@ -1,5 +1,5 @@
 {
-  "name": "ponte-ai",
+  "name": "tunnet-ai",
   "private": true,
   "workspaces": [
     "core",

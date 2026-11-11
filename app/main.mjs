@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { creaPonte, login, nuovoCodice, formattaCodice } from '@ponte-ai/core/ponte.mjs';
+import { creaPonte, login, nuovoCodice, formattaCodice } from '@tunnet-ai/core/ponte.mjs';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
-const NOME_APP = 'Ponte AI';
+const NOME_APP = 'Tunnet AI';
 const fileConfig = () => join(app.getPath('userData'), 'config.json');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -40,7 +40,7 @@ const decifra = (c) => {
  * Si cerca accanto all'app, poi in ProgramData. Serve solo a precompilare il modulo.
  */
 function serverDellIT() {
-  const percorsi = [join(dirname(app.getPath('exe')), 'server.json'), join(process.env.ProgramData ?? '', 'PonteAI', 'server.json'), join(aqui, 'server.json')];
+  const percorsi = [join(dirname(app.getPath('exe')), 'server.json'), join(process.env.ProgramData ?? '', 'TunnetAI', 'server.json'), join(aqui, 'server.json')];
   for (const p of percorsi) {
     try {
       if (!existsSync(p)) continue;

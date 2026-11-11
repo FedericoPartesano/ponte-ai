@@ -1,17 +1,17 @@
-# @ponte-ai/server
+# @tunnet-ai/server
 
-Backend side of [Ponte AI](https://github.com/FedericoPartesano/ponte-ai), framework-agnostic
+Backend side of [Tunnet AI](https://github.com/FedericoPartesano/tunnet-ai), framework-agnostic
 (Socket.IO, Nest, Express, Fastify). Each application plugs in its own authentication, texts and
 prompt; this package holds what is the same everywhere.
 
-- `protocol` (also `@ponte-ai/server/protocol`, no Node dependencies, safe for the browser): event names, types, pairing code helpers (`/agent`, `run`, `cancel`, `event`, `x-bridge-code`).
+- `protocol` (also `@tunnet-ai/server/protocol`, no Node dependencies, safe for the browser): event names, types, pairing code helpers (`/agent`, `run`, `cancel`, `event`, `x-bridge-code`).
 - `BridgeRegistry`: connected bridges per user + pairing code, runs in progress, timeout, cancel.
 - `attachGateway`: wires the `/agent` Socket.IO namespace to a registry.
 
 ## Usage
 
 ```ts
-import { AGENT_NAMESPACE, BridgeError, BridgeRegistry, attachGateway, normalizePairingCode } from '@ponte-ai/server';
+import { AGENT_NAMESPACE, BridgeError, BridgeRegistry, attachGateway, normalizePairingCode } from '@tunnet-ai/server';
 
 const registry = new BridgeRegistry({
   timeoutMs: 180_000,                           // default

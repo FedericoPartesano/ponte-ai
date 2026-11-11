@@ -2,7 +2,7 @@
 type: concept
 title: Codice di abbinamento
 tags: [sicurezza]
-related: [ponte-ai-core]
+related: [tunnet-ai-core]
 created: 2026-10-27
 updated: 2026-10-27
 ---

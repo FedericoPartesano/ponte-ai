@@ -4,7 +4,7 @@
  * the browser never talks to the PC, so there is no Local Network Access and no open port.
  *
  * This module has no Node dependencies: it can be imported from the browser
- * (`@ponte-ai/server/protocol`).
+ * (`@tunnet-ai/server/protocol`).
  */
 export const AGENT_PROTOCOL_VERSION = 1;
 export const AGENT_NAMESPACE = "/agent";

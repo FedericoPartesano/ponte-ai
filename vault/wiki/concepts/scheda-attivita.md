@@ -2,7 +2,7 @@
 type: concept
 title: Scheda Attività (traffico in entrata e uscita)
 tags: [app, ui]
-related: [ponte-ai-app, ponte-ai-core]
+related: [tunnet-ai-app, tunnet-ai-core]
 created: 2026-10-27
 updated: 2026-10-27
 ---

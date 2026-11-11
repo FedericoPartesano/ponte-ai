@@ -1,4 +1,4 @@
-# Wiki Schema — ponte-ai
+# Wiki Schema — tunnet-ai
 
 Convenzione di pi-claude (llm_wiki): fonti grezze in `raw/`, wiki in `wiki/` mantenuta dal modello, regole in questo file e in `purpose.md`.
 

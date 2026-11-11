@@ -1,6 +1,6 @@
 # Rilascio e Micelio Launcher
 
-Cosa serve perché Ponte AI compaia nel launcher e si installi. Ogni regola qui sotto è venuta da un errore reale (release 0.1.3–0.1.6, poi cancellate).
+Cosa serve perché Tunnet AI compaia nel launcher e si installi. Ogni regola qui sotto è venuta da un errore reale (release 0.1.3–0.1.6, poi cancellate).
 
 ## Come si rilascia
 
@@ -14,10 +14,10 @@ Da WSL non si può costruire l'installer Windows: electron-builder vuole `wine` 
 ## Regole del launcher (lette in `micelio-launcher/crates/core/src/platform.rs`)
 
 - **I file di una release si scoprono da `SHA256SUMS.txt`.** Senza, il launcher non vede nessun file e scrive "Not available". Lo genera il job `somme` del workflow.
-- **Nomi accettati:** `<id>-<versione>-<os>-<arch><suffisso>`, con `<id>` = `ponte-ai` (id nel catalogo del launcher).
+- **Nomi accettati:** `<id>-<versione>-<os>-<arch><suffisso>`, con `<id>` = `tunnet-ai` (id nel catalogo del launcher).
 - **Su Windows solo due formati:** `.msi` oppure `…-windows-x64-portable.zip`. Un `…-windows-x64.zip` viene scartato. L'installer NSIS `.exe` resta per chi scarica a mano, il launcher non lo usa.
 - **Su Linux:** `…-linux-x86_64.AppImage`.
-- **Lo zip portabile** deve avere `ponte-ai.exe` alla radice.
+- **Lo zip portabile** deve avere `tunnet-ai.exe` alla radice.
 - **`ProductVersion` dell'exe = versione della release.** Il launcher lo legge senza avviare il programma; se non coincide, annulla con "The portable executable does not match the selected version".
 
 ## ProductVersion: cosa funziona
@@ -31,7 +31,7 @@ electron-builder scrive `0.1.5.0` (quattro numeri) e il launcher non lo riconosc
 | `rcedit` in `afterPack` | troppo presto: electron-builder riscrive le risorse dopo |
 | `rcedit` in **`afterSign`** (`app/scripts/after-pack.cjs`) | funziona: `0.1.7`, confermato anche in `0.1.8` |
 
-Verifica dopo ogni build: scaricare lo zip, estrarre `ponte-ai.exe` e cercare `ProductVersion` con `strings -el`.
+Verifica dopo ogni build: scaricare lo zip, estrarre `tunnet-ai.exe` e cercare `ProductVersion` con `strings -el`.
 
 ## Workflow: punti non ovvi
 

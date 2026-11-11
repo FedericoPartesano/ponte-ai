@@ -1,11 +1,11 @@
 # Index
 
 ## Overview
-- [[overview]] — cos'è Ponte AI e come si legge questa wiki
+- [[overview]] — cos'è Tunnet AI e come si legge questa wiki
 
 ## Entities
-- [[ponte-ai-core]] — il ponte: connessione al server e avvio di Claude Code
-- [[ponte-ai-app]] — l'app desktop Electron
+- [[tunnet-ai-core]] — il ponte: connessione al server e avvio di Claude Code
+- [[tunnet-ai-app]] — l'app desktop Electron
 
 ## Concepts
 - [[regole-asset-del-launcher]] — nomi dei file che Micelio Launcher accetta

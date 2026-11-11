@@ -1,6 +1,6 @@
 {
-  "name": "@ponte-ai/app",
-  "productName": "Ponte AI",
+  "name": "@tunnet-ai/app",
+  "productName": "Tunnet AI",
   "version": "0.1.9",
   "private": true,
   "author": "Federico Partesano",
@@ -13,7 +13,7 @@
     "dist:linux": "electron-builder --linux AppImage --publish never"
   },
   "dependencies": {
-    "@ponte-ai/core": "*",
+    "@tunnet-ai/core": "*",
     "cross-spawn": "^7.0.6"
   },
   "devDependencies": {
@@ -22,8 +22,8 @@
     "rcedit": "^5.0.2"
   },
   "build": {
-    "appId": "com.ponteai.app",
-    "productName": "Ponte AI",
+    "appId": "com.tunnetai.app",
+    "productName": "Tunnet AI",
     "files": [
       "main.mjs",
       "preload.cjs",
@@ -36,31 +36,31 @@
         "zip"
       ],
       "icon": "icon.png",
-      "executableName": "ponte-ai",
-      "artifactName": "ponte-ai-${version}-windows-${arch}.${ext}"
+      "executableName": "tunnet-ai",
+      "artifactName": "tunnet-ai-${version}-windows-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true
     },
-    "artifactName": "ponte-ai-${version}-${os}-${arch}.${ext}",
+    "artifactName": "tunnet-ai-${version}-${os}-${arch}.${ext}",
     "linux": {
       "target": "AppImage",
       "icon": "icon.png",
       "category": "Utility",
-      "executableName": "ponte-ai",
+      "executableName": "tunnet-ai",
       "syncDesktopName": true
     },
-    "executableName": "ponte-ai",
+    "executableName": "tunnet-ai",
     "publish": null,
     "afterSign": "scripts/after-pack.cjs"
   },
-  "homepage": "https://github.com/FedericoPartesano/ponte-ai",
-  "desktopName": "ponte-ai.desktop",
+  "homepage": "https://github.com/FedericoPartesano/tunnet-ai",
+  "desktopName": "tunnet-ai.desktop",
   "repository": {
     "type": "git",
-    "url": "https://github.com/FedericoPartesano/ponte-ai.git"
+    "url": "https://github.com/FedericoPartesano/tunnet-ai.git"
   },
   "shortVersionWindows": "0.1.9"
 }

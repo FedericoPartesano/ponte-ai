@@ -1,4 +1,4 @@
-# Ponte AI
+# Tunnet AI
 
 App per Windows e Linux con icona nella barra: collega il tuo PC agli assistenti AI di un'applicazione web, usando il `claude` (Claude Code) già installato e autenticato sul tuo computer.
 

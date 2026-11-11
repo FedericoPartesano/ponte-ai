@@ -2,7 +2,7 @@
 type: entity
 title: core: il ponte
 tags: [entity]
-related: [ponte-ai-app, claude-limitato-agli-strumenti-mcp]
+related: [tunnet-ai-app, claude-limitato-agli-strumenti-mcp]
 created: 2026-10-27
 updated: 2026-10-27
 ---
