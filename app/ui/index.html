@@ -1,56 +1,56 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8"><title>Tunnet AI</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
-<link rel="stylesheet" href="stile.css"></head>
+<link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="testata">
+<header class="header">
   <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M12 6v2"/></svg></div>
-  <div><h1>Tunnet AI</h1><div class="sotto">Gli assistenti AI lavorano dal tuo computer</div></div>
+  <div><h1>Tunnet AI</h1><div class="subtitle">Gli assistenti AI lavorano dal tuo computer</div></div>
 </header>
 
-<nav class="schede" role="tablist"><button role="tab" id="t-conn" aria-selected="true">Connessioni</button><button role="tab" id="t-att" aria-selected="false">Attività <span id="t-n" class="conta" hidden></span></button></nav>
-<div id="vista-conn">
-<section id="riepilogo" class="riepilogo"><span class="grande"></span><div><strong id="r-titolo"></strong><span id="r-frase" class="t"></span></div></section>
+<nav class="tabs" role="tablist"><button role="tab" id="tab-conn" aria-selected="true">Connessioni</button><button role="tab" id="tab-activity" aria-selected="false">Attività <span id="tab-unread" class="badge" hidden></span></button></nav>
+<div id="view-conn">
+<section id="summary" class="summary"><span class="dot"></span><div><strong id="summary-title"></strong><span id="summary-text" class="t"></span></div></section>
 
-<section id="avviso" class="avviso" role="alert" hidden></section>
+<section id="notice" class="notice" role="alert" hidden></section>
 
 <h2>Claude</h2>
-<section class="scheda claude">
-  <span id="claude-spunta" class="spunta"></span>
-  <div class="testo" id="claude-testo"></div>
-  <button id="claude-azione" class="btn" hidden></button>
+<section class="card claude">
+  <span id="claude-check" class="check"></span>
+  <div class="text" id="claude-text"></div>
+  <button id="claude-action" class="btn" hidden></button>
 </section>
 
 <h2>Codice di abbinamento</h2>
-<section class="scheda codice">
-  <div class="testo"><div id="codice" class="valore"></div><div class="sotto">Nell'applicazione web, in alto a destra, clicca «Tunnet AI» e scrivi questo codice (una volta sola).</div></div>
-  <button id="copia" class="btn">Copia</button>
+<section class="card code">
+  <div class="text"><div id="code" class="value"></div><div class="subtitle">Nell'applicazione web, in alto a destra, clicca «Tunnet AI» e scrivi questo codice (una volta sola).</div></div>
+  <button id="copy" class="btn">Copia</button>
 </section>
 
 <h2>Applicazioni</h2>
-<section class="scheda" id="elenco-scheda">
-  <div id="elenco"></div>
-  <div id="vuoto" class="vuoto" hidden><b>Nessuna applicazione collegata</b>Aggiungine una per usare l'assistente AI.</div>
+<section class="card" id="list-card">
+  <div id="list"></div>
+  <div id="empty" class="empty" hidden><b>Nessuna applicazione collegata</b>Aggiungine una per usare l'assistente AI.</div>
 </section>
-<button id="apri-form" class="aggiungi">+ Aggiungi un'applicazione</button>
+<button id="open-form" class="add">+ Aggiungi un'applicazione</button>
 
-<form id="form" class="scheda" hidden>
+<form id="form" class="card" hidden>
   <h3>Nuova applicazione</h3>
-  <label id="riga-it" hidden>Scegli dall'elenco<select id="scelta"><option value="">Un altro indirizzo…</option></select></label>
-  <label>Nome<input id="nome" placeholder="Es. SmartLookup"></label>
+  <label id="preset-row" hidden>Scegli dall'elenco<select id="preset"><option value="">Un altro indirizzo…</option></select></label>
+  <label>Nome<input id="name" placeholder="Es. SmartLookup"></label>
   <label>Indirizzo<input id="server" required placeholder="http://nome-server:porta"></label>
-  <label>Utente<input id="utente" required autocomplete="username"></label>
+  <label>Utente<input id="user" required autocomplete="username"></label>
   <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
-  <div id="errore" class="errore"></div>
-  <div class="form-azioni"><button type="button" id="annulla" class="btn">Annulla</button><button class="btn primario" type="submit">Collega</button></div>
+  <div id="form-error" class="form-error"></div>
+  <div class="form-actions"><button type="button" id="cancel" class="btn">Annulla</button><button class="btn primary" type="submit">Collega</button></div>
 </form>
 
-<footer class="pie">
-  <label>Avvia insieme a Windows <button type="button" role="switch" id="auto" class="interruttore" aria-checked="false"></button></label>
+<footer class="footer">
+  <label>Avvia insieme a Windows <button type="button" role="switch" id="auto" class="switch" aria-checked="false"></button></label>
 </footer>
 </div>
-<section id="vista-att" hidden>
-  <div class="barra-att"><span class="sotto">Richieste in entrata e uscita · clic su una riga con ▸ per il contenuto</span><span class="spazio"></span><button id="pausa" class="btn piccolo">Pausa</button><button id="svuota" class="btn piccolo">Svuota</button></div>
+<section id="view-activity" hidden>
+  <div class="activity-bar"><span class="subtitle">Richieste in entrata e uscita · clic su una riga con ▸ per il contenuto</span><span class="spacer"></span><button id="pause" class="btn small">Pausa</button><button id="clear" class="btn small">Svuota</button></div>
   <div id="term" class="term" role="log" aria-live="off"></div>
 </section>
 <script src="app.js"></script>

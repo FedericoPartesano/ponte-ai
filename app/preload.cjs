@@ -1,14 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('ponte', {
-  stato: () => ipcRenderer.invoke('stato'),
-  aggiungi: (v) => ipcRenderer.invoke('aggiungi', v),
-  rimuovi: (id) => ipcRenderer.invoke('rimuovi', id),
-  accendi: (id, on) => ipcRenderer.invoke('accendi', id, on),
-  avvioAuto: (on) => ipcRenderer.invoke('avvio-auto', on),
-  accediClaude: () => ipcRenderer.invoke('accedi-claude'),
-  ricontrolla: () => ipcRenderer.invoke('ricontrolla'),
-  traffico: () => ipcRenderer.invoke('traffico'),
-  svuotaTraffico: () => ipcRenderer.invoke('traffico-svuota'),
-  onTraffico: (cb) => ipcRenderer.on('traffico', (_e, v) => cb(v)),
-  onStato: (cb) => ipcRenderer.on('stato', (_e, s) => cb(s)),
+contextBridge.exposeInMainWorld('tunnet', {
+  state: () => ipcRenderer.invoke('state'),
+  addConnection: (v) => ipcRenderer.invoke('add-connection', v),
+  removeConnection: (id) => ipcRenderer.invoke('remove-connection', id),
+  setEnabled: (id, on) => ipcRenderer.invoke('set-enabled', id, on),
+  setAutoStart: (on) => ipcRenderer.invoke('set-auto-start', on),
+  loginClaude: () => ipcRenderer.invoke('login-claude'),
+  recheckClaude: () => ipcRenderer.invoke('recheck-claude'),
+  traffic: () => ipcRenderer.invoke('traffic'),
+  clearTraffic: () => ipcRenderer.invoke('traffic-clear'),
+  onTraffic: (cb) => ipcRenderer.on('traffic', (_e, v) => cb(v)),
+  onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
 });

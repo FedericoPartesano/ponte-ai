@@ -1,192 +1,192 @@
 const $ = (id) => document.getElementById(id);
-let s = null;
+let state = null;
 
 const NS = 'http://www.w3.org/2000/svg';
-const icona = (d) => {
+const icon = (d) => {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   for (const [k, v] of Object.entries({ fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
   const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p);
   return svg;
 };
-const SPUNTA = 'M5 12.5l4.5 4.5L19 7.5';
-const CROCE = 'M6 6l12 12M18 6L6 18';
-const CESTINO = 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3';
+const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
+const CROSS = 'M6 6l12 12M18 6L6 18';
+const TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3';
 
-const FRASE = {
-  spento: ['', 'Spento'],
-  connessione: ['att', 'Mi sto collegando…'],
-  connesso: ['ok', 'Collegato'],
-  errore: ['err', 'Non riesco a collegarmi, riprovo'],
+const PHRASE = {
+  off: ['', 'Spento'],
+  connecting: ['wait', 'Mi sto collegando…'],
+  connected: ['ok', 'Collegato'],
+  error: ['err', 'Non riesco a collegarmi, riprovo'],
 };
 
-function el(tag, classe, testo) {
+function el(tag, cls, text) {
   const e = document.createElement(tag);
-  if (classe) e.className = classe;
-  if (testo !== undefined) e.textContent = testo;
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
   return e;
 }
 
-function schedaConnessione(c, claudeOk) {
-  const [classe, testo] = FRASE[c.stato] ?? FRASE.spento;
-  const riga = el('div', 'conn');
+function connectionCard(c, claudeOk) {
+  const [cls, text] = PHRASE[c.status] ?? PHRASE.off;
+  const row = el('div', 'conn');
   const info = el('div', 'info');
-  const pill = el('span', 'pillola ' + classe);
-  pill.append(el('i'), document.createTextNode(c.stato === 'connesso' && c.inUso ? `Sto lavorando per te… (${c.inUso} di ${c.maxRun})` : testo));
-  info.append(el('div', 'nome', c.nome), el('div', 'indirizzo', `${c.utente} · ${c.server}`), pill);
-  if (c.ultimoErrore) info.append(el('div', 'errore-run', `Ultima richiesta non riuscita: ${c.ultimoErrore}`));
-  info.title = c.dettaglio || c.server;
+  const pill = el('span', 'pill ' + cls);
+  pill.append(el('i'), document.createTextNode(c.status === 'connected' && c.inUse ? `Sto lavorando per te… (${c.inUse} di ${c.maxRuns})` : text));
+  info.append(el('div', 'name', c.name), el('div', 'address', `${c.user} · ${c.server}`), pill);
+  if (c.lastError) info.append(el('div', 'run-error', `Ultima richiesta non riuscita: ${c.lastError}`));
+  info.title = c.detail || c.server;
 
-  const sw = el('button', 'interruttore');
+  const sw = el('button', 'switch');
   sw.type = 'button';
   sw.setAttribute('role', 'switch');
-  sw.setAttribute('aria-checked', String(c.acceso));
-  sw.setAttribute('aria-label', `${c.acceso ? 'Spegni' : 'Accendi'} ${c.nome}`);
+  sw.setAttribute('aria-checked', String(c.enabled));
+  sw.setAttribute('aria-label', `${c.enabled ? 'Spegni' : 'Accendi'} ${c.name}`);
   sw.disabled = !claudeOk;
-  sw.onclick = () => window.ponte.accendi(c.id, !c.acceso);
+  sw.onclick = () => window.tunnet.setEnabled(c.id, !c.enabled);
 
-  const rim = el('button', 'icona');
-  rim.type = 'button';
-  rim.title = 'Rimuovi';
-  rim.setAttribute('aria-label', `Rimuovi ${c.nome}`);
-  rim.append(icona(CESTINO));
-  rim.onclick = () => { if (confirm(`Rimuovere "${c.nome}"?`)) window.ponte.rimuovi(c.id); };
+  const remove = el('button', 'icon');
+  remove.type = 'button';
+  remove.title = 'Rimuovi';
+  remove.setAttribute('aria-label', `Rimuovi ${c.name}`);
+  remove.append(icon(TRASH));
+  remove.onclick = () => { if (confirm(`Rimuovere "${c.name}"?`)) window.tunnet.removeConnection(c.id); };
 
-  riga.append(info, sw, rim);
-  return riga;
+  row.append(info, sw, remove);
+  return row;
 }
 
-function riepilogo(connessioni, claude) {
-  const accese = connessioni.filter((c) => c.acceso);
-  const ok = accese.filter((c) => c.stato === 'connesso').length;
-  if (claude.stato === 'assente') return ['err', 'Manca Claude', 'Chiedi al reparto IT di installarlo su questo computer.'];
-  if (claude.stato === 'nonAccesso') return ['err', 'Serve accedere a Claude', 'Premi "Accedi a Claude" qui sotto.'];
-  if (claude.stato === 'controllo') return ['att', 'Controllo…', ''];
-  if (!connessioni.length) return ['att', 'Quasi pronto', 'Aggiungi la tua prima applicazione.'];
-  if (!accese.length) return ['', 'Tutto spento', "L'assistente AI non funziona finché non accendi un'applicazione."];
-  if (ok === accese.length) return ['ok', 'Tutto pronto', accese.length === 1 ? "Puoi usare l'assistente AI." : `${ok} applicazioni collegate.`];
-  if (accese.some((c) => c.stato === 'errore') && !ok) return ['err', 'Non riesco a collegarmi', 'Controlla la rete: riprovo da solo.'];
-  return ['att', 'Mi sto collegando…', `${ok} di ${accese.length} collegate.`];
+function summary(connections, claude) {
+  const enabled = connections.filter((c) => c.enabled);
+  const ok = enabled.filter((c) => c.status === 'connected').length;
+  if (claude.status === 'missing') return ['err', 'Manca Claude', 'Chiedi al reparto IT di installarlo su questo computer.'];
+  if (claude.status === 'notLoggedIn') return ['err', 'Serve accedere a Claude', 'Premi "Accedi a Claude" qui sotto.'];
+  if (claude.status === 'checking') return ['wait', 'Controllo…', ''];
+  if (!connections.length) return ['wait', 'Quasi pronto', 'Aggiungi la tua prima applicazione.'];
+  if (!enabled.length) return ['', 'Tutto spento', "L'assistente AI non funziona finché non accendi un'applicazione."];
+  if (ok === enabled.length) return ['ok', 'Tutto pronto', enabled.length === 1 ? "Puoi usare l'assistente AI." : `${ok} applicazioni collegate.`];
+  if (enabled.some((c) => c.status === 'error') && !ok) return ['err', 'Non riesco a collegarmi', 'Controlla la rete: riprovo da solo.'];
+  return ['wait', 'Mi sto collegando…', `${ok} di ${enabled.length} collegate.`];
 }
 
-function disegna(nuovo) {
-  s = nuovo;
-  const { connessioni, claude, avvioAuto, serverIT } = s;
-  const claudeOk = claude.stato === 'ok';
+function render(next) {
+  state = next;
+  const { connections, claude, autoStart, presets } = state;
+  const claudeOk = claude.status === 'ok';
 
-  const [rc, rt, rf] = riepilogo(connessioni, claude);
-  $('riepilogo').className = 'riepilogo ' + rc;
-  $('r-titolo').textContent = rt;
-  $('r-frase').textContent = rf;
+  const [sc, st, sx] = summary(connections, claude);
+  $('summary').className = 'summary ' + sc;
+  $('summary-title').textContent = st;
+  $('summary-text').textContent = sx;
 
-  const av = $('avviso');
-  av.hidden = !s.avviso;
-  av.textContent = !s.avviso ? '' : s.avviso.kind === 'corrupt'
-    ? `Il file delle impostazioni era danneggiato: ho ripartito da zero e conservato una copia${s.avviso.file ? ` (${s.avviso.file})` : ''}. Aggiungi di nuovo le applicazioni.`
-    : `Non riesco a salvare le impostazioni (${s.avviso.detail}): le modifiche andranno perse alla chiusura.`;
+  const notice = $('notice');
+  notice.hidden = !state.notice;
+  notice.textContent = !state.notice ? '' : state.notice.kind === 'corrupt'
+    ? `Il file delle impostazioni era danneggiato: ho ripartito da zero e conservato una copia${state.notice.file ? ` (${state.notice.file})` : ''}. Aggiungi di nuovo le applicazioni.`
+    : `Non riesco a salvare le impostazioni (${state.notice.detail}): le modifiche andranno perse alla chiusura.`;
 
-  const sp = $('claude-spunta');
-  sp.className = 'spunta ' + (claudeOk ? 'ok' : claude.stato === 'controllo' ? 'att' : 'err');
-  sp.replaceChildren(claudeOk ? icona(SPUNTA) : claude.stato === 'controllo' ? icona('M12 7v5l3 2') : icona(CROCE));
-  $('claude-testo').textContent = {
+  const sp = $('claude-check');
+  sp.className = 'check ' + (claudeOk ? 'ok' : claude.status === 'checking' ? 'wait' : 'err');
+  sp.replaceChildren(claudeOk ? icon(CHECK) : claude.status === 'checking' ? icon('M12 7v5l3 2') : icon(CROSS));
+  $('claude-text').textContent = {
     ok: 'Installato e collegato',
-    controllo: 'Controllo…',
-    assente: 'Non installato su questo computer',
-    nonAccesso: "Installato, ma manca l'accesso",
-  }[claude.stato];
-  const c = $('claude-azione');
-  c.hidden = claudeOk || claude.stato === 'controllo';
-  c.textContent = claude.stato === 'assente' ? 'Ricontrolla' : 'Accedi a Claude';
+    checking: 'Controllo…',
+    missing: 'Non installato su questo computer',
+    notLoggedIn: "Installato, ma manca l'accesso",
+  }[claude.status];
+  const c = $('claude-action');
+  c.hidden = claudeOk || claude.status === 'checking';
+  c.textContent = claude.status === 'missing' ? 'Ricontrolla' : 'Accedi a Claude';
 
-  $('elenco').replaceChildren(...connessioni.map((x) => schedaConnessione(x, claudeOk)));
-  $('elenco-scheda').hidden = connessioni.length === 0 && !$('form').hidden;
-  $('vuoto').hidden = connessioni.length > 0;
-  $('auto').setAttribute('aria-checked', String(avvioAuto));
-  $('codice').textContent = s.codice;
+  $('list').replaceChildren(...connections.map((x) => connectionCard(x, claudeOk)));
+  $('list-card').hidden = connections.length === 0 && !$('form').hidden;
+  $('empty').hidden = connections.length > 0;
+  $('auto').setAttribute('aria-checked', String(autoStart));
+  $('code').textContent = state.code;
 
-  const sel = $('scelta');
-  if (sel.options.length !== serverIT.length + 1) {
-    sel.replaceChildren(sel.options[0], ...serverIT.map((x, i) => Object.assign(document.createElement('option'), { value: String(i), textContent: x.nome })));
+  const sel = $('preset');
+  if (sel.options.length !== presets.length + 1) {
+    sel.replaceChildren(sel.options[0], ...presets.map((x, i) => Object.assign(document.createElement('option'), { value: String(i), textContent: x.name })));
   }
-  $('riga-it').hidden = serverIT.length === 0;
+  $('preset-row').hidden = presets.length === 0;
 }
 
-function chiudiForm() { $('form').hidden = true; $('apri-form').hidden = false; $('errore').textContent = ''; if (s) disegna(s); }
+function closeForm() { $('form').hidden = true; $('open-form').hidden = false; $('form-error').textContent = ''; if (state) render(state); }
 
-$('claude-azione').onclick = () => (s.claude.stato === 'assente' ? window.ponte.ricontrolla() : window.ponte.accediClaude());
-$('copia').onclick = async () => {
-  try { await navigator.clipboard.writeText(s.codice); $('copia').textContent = 'Copiato'; } catch { $('copia').textContent = 'Seleziona e copia'; }
-  setTimeout(() => { $('copia').textContent = 'Copia'; }, 1800);
+$('claude-action').onclick = () => (state.claude.status === 'missing' ? window.tunnet.recheckClaude() : window.tunnet.loginClaude());
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(state.code); $('copy').textContent = 'Copiato'; } catch { $('copy').textContent = 'Seleziona e copia'; }
+  setTimeout(() => { $('copy').textContent = 'Copia'; }, 1800);
 };
-$('auto').onclick = () => window.ponte.avvioAuto($('auto').getAttribute('aria-checked') !== 'true');
-$('apri-form').onclick = () => { $('form').hidden = false; $('apri-form').hidden = true; if (s) disegna(s); $('nome').focus(); };
-$('annulla').onclick = chiudiForm;
-$('scelta').onchange = (e) => {
-  const x = s.serverIT[Number(e.target.value)];
-  if (e.target.value !== '' && x) { $('nome').value = x.nome; $('server').value = x.server; }
+$('auto').onclick = () => window.tunnet.setAutoStart($('auto').getAttribute('aria-checked') !== 'true');
+$('open-form').onclick = () => { $('form').hidden = false; $('open-form').hidden = true; if (state) render(state); $('name').focus(); };
+$('cancel').onclick = closeForm;
+$('preset').onchange = (e) => {
+  const x = state.presets[Number(e.target.value)];
+  if (e.target.value !== '' && x) { $('name').value = x.name; $('server').value = x.server; }
 };
 $('form').onsubmit = async (e) => {
   e.preventDefault();
-  $('errore').textContent = 'Controllo…';
-  const r = await window.ponte.aggiungi({ nome: $('nome').value, server: $('server').value, utente: $('utente').value, password: $('password').value });
-  $('errore').textContent = r.errore ?? '';
-  if (!r.errore) { $('form').reset(); chiudiForm(); }
+  $('form-error').textContent = 'Controllo…';
+  const r = await window.tunnet.addConnection({ name: $('name').value, server: $('server').value, user: $('user').value, password: $('password').value });
+  $('form-error').textContent = r.error ?? '';
+  if (!r.error) { $('form').reset(); closeForm(); }
 };
-window.ponte.onStato(disegna);
-window.ponte.stato().then(disegna);
+window.tunnet.onState(render);
+window.tunnet.state().then(render);
 
-// ---- scheda Attivita': terminale delle richieste
+// ---- Activity tab: request terminal
 const term = $('term');
-let inPausa = false, nonLette = 0, righe = 0;
-const MAX_RIGHE = 500;
-const ora = (t) => new Date(t).toLocaleTimeString('it-IT', { hour12: false });
-function rigaTraffico(v) {
-  const voce = el('div', 'voce');
-  const r = el('div', `riga ${v.dir}${v.errore ? ' err' : ''}`);
-  const freccia = { in: '←', out: '→', sys: '•' }[v.dir];
-  const tipo = [v.tipo, v.dettaglio && `(${v.dettaglio})`].filter(Boolean).join(' ');
-  r.append(el('span', 'ora', ora(v.ts)), el('span', 'dir', freccia), el('span', 'conn-n', v.conn), el('span', 'tipo', tipo));
-  if (v.runId) r.append(el('span', 'conn-n', `#${v.runId}`));
+let paused = false, unread = 0, rows = 0;
+const MAX_ROWS = 500;
+const clock = (t) => new Date(t).toLocaleTimeString('it-IT', { hour12: false });
+function trafficRow(v) {
+  const entry = el('div', 'entry');
+  const r = el('div', `row ${v.dir}${v.error ? ' err' : ''}`);
+  const arrow = { in: '←', out: '→', sys: '•' }[v.dir];
+  const type = [v.type, v.detail && `(${v.detail})`].filter(Boolean).join(' ');
+  r.append(el('span', 'time', clock(v.ts)), el('span', 'dir', arrow), el('span', 'conn-name', v.conn), el('span', 'type', type));
+  if (v.runId) r.append(el('span', 'conn-name', `#${v.runId}`));
   if (v.ms !== undefined) r.append(el('span', 'ms', v.ms < 1000 ? `${v.ms} ms` : `${(v.ms / 1000).toFixed(1)} s`));
-  voce.append(r);
-  if (v.contenuto) {
-    r.classList.add('espandibile');
+  entry.append(r);
+  if (v.content) {
+    r.classList.add('expandable');
     r.tabIndex = 0;
     r.setAttribute('role', 'button');
     r.setAttribute('aria-expanded', 'false');
-    r.prepend(el('span', 'freccia', '▸'));
-    const pre = el('pre', 'contenuto', v.contenuto);
+    r.prepend(el('span', 'arrow', '▸'));
+    const pre = el('pre', 'content', v.content);
     pre.hidden = true;
-    const alterna = () => { pre.hidden = !pre.hidden; r.setAttribute('aria-expanded', String(!pre.hidden)); r.firstChild.textContent = pre.hidden ? '▸' : '▾'; };
-    r.onclick = alterna;
-    r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alterna(); } };
-    voce.append(pre);
+    const toggle = () => { pre.hidden = !pre.hidden; r.setAttribute('aria-expanded', String(!pre.hidden)); r.firstChild.textContent = pre.hidden ? '▸' : '▾'; };
+    r.onclick = toggle;
+    r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+    entry.append(pre);
   }
-  return voce;
+  return entry;
 }
-function aggiungiTraffico(v) {
-  if (inPausa) return;
-  const fondo = term.scrollHeight - term.scrollTop - term.clientHeight < 30;
-  term.querySelector('.vuoto')?.remove();
-  term.append(rigaTraffico(v));
-  if (++righe > MAX_RIGHE) { term.firstChild.remove(); righe--; }
-  if (fondo) term.scrollTop = term.scrollHeight;
-  if ($('vista-att').hidden) { nonLette++; $('t-n').textContent = nonLette > 99 ? '99+' : nonLette; $('t-n').hidden = false; }
+function addTraffic(v) {
+  if (paused) return;
+  const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 30;
+  term.querySelector('.empty')?.remove();
+  term.append(trafficRow(v));
+  if (++rows > MAX_ROWS) { term.firstChild.remove(); rows--; }
+  if (atBottom) term.scrollTop = term.scrollHeight;
+  if ($('view-activity').hidden) { unread++; $('tab-unread').textContent = unread > 99 ? '99+' : unread; $('tab-unread').hidden = false; }
 }
-function vuotoTerm() { righe = 0; term.replaceChildren(el('div', 'vuoto', 'In attesa di richieste…')); }
-function scheda(att) {
-  $('vista-att').hidden = !att; $('vista-conn').hidden = att;
-  $('t-att').setAttribute('aria-selected', String(att)); $('t-conn').setAttribute('aria-selected', String(!att));
-  if (att) { nonLette = 0; $('t-n').hidden = true; term.scrollTop = term.scrollHeight; }
+function emptyTerm() { rows = 0; term.replaceChildren(el('div', 'empty', 'In attesa di richieste…')); }
+function showTab(activity) {
+  $('view-activity').hidden = !activity; $('view-conn').hidden = activity;
+  $('tab-activity').setAttribute('aria-selected', String(activity)); $('tab-conn').setAttribute('aria-selected', String(!activity));
+  if (activity) { unread = 0; $('tab-unread').hidden = true; term.scrollTop = term.scrollHeight; }
 }
-$('t-conn').onclick = () => scheda(false);
-$('t-att').onclick = () => scheda(true);
-$('pausa').onclick = async () => {
-  inPausa = !inPausa;
-  $('pausa').textContent = inPausa ? 'Riprendi' : 'Pausa';
-  if (!inPausa) { vuotoTerm(); (await window.ponte.traffico()).forEach(aggiungiTraffico); }
+$('tab-conn').onclick = () => showTab(false);
+$('tab-activity').onclick = () => showTab(true);
+$('pause').onclick = async () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Riprendi' : 'Pausa';
+  if (!paused) { emptyTerm(); (await window.tunnet.traffic()).forEach(addTraffic); }
 };
-$('svuota').onclick = async () => { await window.ponte.svuotaTraffico(); vuotoTerm(); };
-vuotoTerm();
-window.ponte.onTraffico(aggiungiTraffico);
-window.ponte.traffico().then((v) => { if (v.length) term.replaceChildren(); righe = 0; v.forEach(aggiungiTraffico); });
+$('clear').onclick = async () => { await window.tunnet.clearTraffic(); emptyTerm(); };
+emptyTerm();
+window.tunnet.onTraffic(addTraffic);
+window.tunnet.traffic().then((v) => { if (v.length) term.replaceChildren(); rows = 0; v.forEach(addTraffic); });

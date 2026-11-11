@@ -5,30 +5,30 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, saveConfig } from './config.mjs';
-import { creaPonte, login, nuovoCodice, formattaCodice } from '@tunnet-ai/core/ponte.mjs';
+import { createBridge, login, newPairingCode, formatPairingCode } from '@tunnet-ai/core/bridge-client.mjs';
 
-const aqui = dirname(fileURLToPath(import.meta.url));
-const NOME_APP = 'Tunnet AI';
-const fileConfig = () => join(app.getPath('userData'), 'config.json');
+const here = dirname(fileURLToPath(import.meta.url));
+const APP_NAME = 'Tunnet AI';
+const configFile = () => join(app.getPath('userData'), 'config.json');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-// ---- configurazione: piu' connessioni (una per server/progetto).
-// La password e cifrata con il sistema (Windows); dove non si puo, resta in chiaro con permessi 0600.
-// File corrotto: copia di backup e avviso in UI (vedi config.mjs), mai una sovrascrittura silenziosa.
-const MAX_RUN = 4; // richieste di claude contemporanee per connessione
-const loaded = loadConfig(fileConfig());
+// ---- configuration: several connections (one per server/project).
+// The password is encrypted by the OS (Windows); where that is not possible it stays in clear text with 0600 permissions.
+// Corrupt file: backup copy and a notice in the UI (see config.mjs), never a silent overwrite.
+const MAX_RUNS = 4; // concurrent claude runs per connection
+const loaded = loadConfig(configFile());
 let cfg = loaded.config;
-let avviso = loaded.warning; // { kind: 'corrupt' | 'save', ... } mostrato in cima alla finestra
-const salva = () => {
-  try { saveConfig(fileConfig(), cfg); if (avviso?.kind === 'save') avviso = null; }
-  catch (e) { avviso = { kind: 'save', detail: e.message }; }
+let notice = loaded.warning; // { kind: 'corrupt' | 'save', ... } shown at the top of the window
+const save = () => {
+  try { saveConfig(configFile(), cfg); if (notice?.kind === 'save') notice = null; }
+  catch (e) { notice = { kind: 'save', detail: e.message }; }
 };
-// Codice di abbinamento: uno per installazione, fisso. Il server instrada le chat per utente + codice.
-if (!cfg.codice) { cfg.codice = nuovoCodice(); salva(); }
-// Senza portachiavi (es. Linux/WSL) la password resta in chiaro nel file, leggibile solo dal tuo utente (0600).
-const cifra = (p) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(p).toString('base64') : `chiaro:${Buffer.from(p).toString('base64')}`);
-const decifra = (c) => {
+// Pairing code: one per installation, fixed. The server routes chats by user + code.
+if (!cfg.code) { cfg.code = newPairingCode(); save(); }
+// Without a keychain (e.g. Linux/WSL) the password stays in clear text in the file, readable only by your user (0600).
+const encrypt = (p) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(p).toString('base64') : `chiaro:${Buffer.from(p).toString('base64')}`);
+const decrypt = (c) => {
   try {
     if (c.password.startsWith('chiaro:')) return Buffer.from(c.password.slice(7), 'base64').toString();
     return safeStorage.decryptString(Buffer.from(c.password, 'base64'));
@@ -36,168 +36,169 @@ const decifra = (c) => {
 };
 
 /**
- * Elenco opzionale preparato dall'IT: un file `server.json` con `[{ "nome": "...", "server": "http://..." }]`.
- * Si cerca accanto all'app, poi in ProgramData. Serve solo a precompilare il modulo.
+ * Optional list prepared by IT: a `server.json` file with `[{ "name": "...", "server": "http://..." }]`.
+ * Looked up next to the app, then in ProgramData. Only used to prefill the form.
  */
-function serverDellIT() {
-  const percorsi = [join(dirname(app.getPath('exe')), 'server.json'), join(process.env.ProgramData ?? '', 'TunnetAI', 'server.json'), join(aqui, 'server.json')];
-  for (const p of percorsi) {
+function itPresets() {
+  const paths = [join(dirname(app.getPath('exe')), 'server.json'), join(process.env.ProgramData ?? '', 'TunnetAI', 'server.json'), join(here, 'server.json')];
+  for (const p of paths) {
     try {
       if (!existsSync(p)) continue;
       const v = JSON.parse(readFileSync(p, 'utf8'));
-      if (Array.isArray(v)) return v.filter((x) => x && typeof x.nome === 'string' && typeof x.server === 'string');
-    } catch { /* file illeggibile: lo si ignora */ }
+      if (Array.isArray(v)) return v.filter((x) => x && typeof x.name === 'string' && typeof x.server === 'string');
+    } catch { /* unreadable file: ignore it */ }
   }
   return [];
 }
 
-// ---- stato mostrato all'utente
-let claude = { stato: 'controllo' }; // controllo | assente | nonAccesso | ok
-const live = new Map(); // id connessione -> { ponte, conn: {stato, dettaglio}, inUso }
-const traffico = []; // ultime 500 voci, solo in memoria (niente prompt ne' risposte)
-const MAX_TRAFFICO = 500;
-let idTraffico = 0;
+// ---- state shown to the user
+let claude = { status: 'checking' }; // checking | missing | notLoggedIn | ok
+const live = new Map(); // connection id -> { bridge, conn: {status, detail}, inUse }
+const traffic = []; // last 500 entries, in memory only (no prompts or replies)
+const MAX_TRAFFIC = 500;
+let trafficId = 0;
 let win = null;
 let tray = null;
-let uscita = false;
+let quitting = false;
 
-const statoConn = (c) => {
+const connectionState = (c) => {
   const l = live.get(c.id);
-  return { id: c.id, nome: c.nome, server: c.server, utente: c.utente, acceso: c.acceso, stato: l?.conn.stato ?? 'spento', dettaglio: l?.conn.dettaglio ?? '', inUso: l?.inUso ?? 0, maxRun: MAX_RUN, ultimoErrore: l?.ultimoErrore ?? '' };
+  return { id: c.id, name: c.name, server: c.server, user: c.user, enabled: c.enabled, status: l?.conn.status ?? 'off', detail: l?.conn.detail ?? '', inUse: l?.inUse ?? 0, maxRuns: MAX_RUNS, lastError: l?.lastError ?? '' };
 };
-const stato = () => ({ connessioni: cfg.connessioni.map(statoConn), avvioAuto: cfg.avvioAuto, codice: formattaCodice(cfg.codice), claude, serverIT: serverDellIT(), avviso: avviso && { kind: avviso.kind, file: avviso.backup ? basename(avviso.backup) : '', detail: avviso.detail ?? '' } });
+const snapshot = () => ({ connections: cfg.connections.map(connectionState), autoStart: cfg.autoStart, code: formatPairingCode(cfg.code), claude, presets: itPresets(), notice: notice && { kind: notice.kind, file: notice.backup ? basename(notice.backup) : '', detail: notice.detail ?? '' } });
 
-function aggiorna() {
-  win?.webContents.send('stato', stato());
+function refresh() {
+  win?.webContents.send('state', snapshot());
   if (!tray) return;
-  const cs = cfg.connessioni.map(statoConn);
-  const accese = cs.filter((c) => c.acceso);
-  const ok = accese.filter((c) => c.stato === 'connesso').length;
-  const riassunto = !accese.length ? 'Spento' : ok === accese.length ? 'Tutto collegato' : ok ? `${ok} di ${accese.length} collegati` : 'Non collegato';
-  tray.setToolTip(`${NOME_APP} - ${riassunto}`);
+  const states = cfg.connections.map(connectionState);
+  const enabledList = states.filter((c) => c.enabled);
+  const ok = enabledList.filter((c) => c.status === 'connected').length;
+  const summary = !enabledList.length ? 'Spento' : ok === enabledList.length ? 'Tutto collegato' : ok ? `${ok} di ${enabledList.length} collegati` : 'Non collegato';
+  tray.setToolTip(`${APP_NAME} - ${summary}`);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: riassunto, enabled: false },
-    { label: 'Apri', click: mostra },
-    ...cs.map((c) => ({ label: `${c.acceso ? 'Spegni' : 'Accendi'}: ${c.nome}`, click: () => accendi(c.id, !c.acceso) })),
+    { label: summary, enabled: false },
+    { label: 'Apri', click: showWindow },
+    ...states.map((c) => ({ label: `${c.enabled ? 'Spegni' : 'Accendi'}: ${c.name}`, click: () => setEnabled(c.id, !c.enabled) })),
     { type: 'separator' },
-    { label: 'Esci', click: () => { uscita = true; fermaTutti(); app.exit(0); } },
+    { label: 'Esci', click: () => { quitting = true; stopAll(); app.exit(0); } },
   ]));
 }
 
 // ---- Claude Code sul PC
-function esegui(args) {
+function runClaudeCli(args) {
   return new Promise((ok) => {
     const c = spawn('claude', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     c.stdout.on('data', (d) => { out += d; });
-    c.on('error', (e) => ok({ codice: e.code === 'ENOENT' ? 'ENOENT' : 'errore', out }));
-    c.on('close', (codice) => ok({ codice, out }));
+    c.on('error', (e) => ok({ code: e.code === 'ENOENT' ? 'ENOENT' : 'error', out }));
+    c.on('close', (code) => ok({ code, out }));
   });
 }
-async function controllaClaude() {
-  const v = await esegui(['--version']);
-  if (v.codice === 'ENOENT') claude = { stato: 'assente' };
+async function checkClaude() {
+  const v = await runClaudeCli(['--version']);
+  if (v.code === 'ENOENT') claude = { status: 'missing' };
   else {
-    const a = await esegui(['auth', 'status']);
-    let loggato = false;
-    try { loggato = JSON.parse(a.out).loggedIn === true; } catch { /* non JSON: non collegato */ }
-    claude = { stato: loggato ? 'ok' : 'nonAccesso' };
+    const a = await runClaudeCli(['auth', 'status']);
+    let loggedIn = false;
+    try { loggedIn = JSON.parse(a.out).loggedIn === true; } catch { /* not JSON: not logged in */ }
+    claude = { status: loggedIn ? 'ok' : 'notLoggedIn' };
   }
-  aggiorna();
+  refresh();
 }
 
 // ---- ponti
-function ferma(id) { live.get(id)?.ponte.stop(); live.delete(id); }
-function fermaTutti() { for (const id of [...live.keys()]) ferma(id); }
-function avvia(c) {
-  ferma(c.id);
-  if (!c.acceso) return aggiorna();
-  const l = { ponte: null, conn: { stato: 'connessione', dettaglio: '' }, inUso: 0, ultimoErrore: '' };
+function stop(id) { live.get(id)?.bridge.stop(); live.delete(id); }
+function stopAll() { for (const id of [...live.keys()]) stop(id); }
+function start(c) {
+  stop(c.id);
+  if (!c.enabled) return refresh();
+  const l = { bridge: null, conn: { status: 'connecting', detail: '' }, inUse: 0, lastError: '' };
   live.set(c.id, l);
-  l.ponte = creaPonte({
+  l.bridge = createBridge({
     server: c.server,
-    code: cfg.codice,
-    maxRuns: MAX_RUN,
-    getToken: () => login(c.server, c.utente, decifra(c)),
-    onStato: (s, d) => { l.conn = { stato: s === 'connesso' ? 'connesso' : s === 'errore' ? 'errore' : 'connessione', dettaglio: d ?? '' }; aggiorna(); },
-    onTraffico: (v) => {
-      const voce = { id: ++idTraffico, conn: c.nome, ...v, runId: v.runId?.slice(0, 8) };
-      // Un run finito male resta visibile sulla scheda della connessione finche' il successivo non va a buon fine.
-      if (v.dir === 'out' && v.tipo === 'risposta completa') l.ultimoErrore = v.errore ? (v.contenuto ?? 'Richiesta fallita').slice(0, 200) : '';
-      else if (v.dir === 'out' && v.tipo === 'error') l.ultimoErrore = (v.contenuto ?? 'Richiesta fallita').slice(0, 200);
-      traffico.push(voce);
-      if (traffico.length > MAX_TRAFFICO) traffico.shift();
-      win?.webContents.send('traffico', voce);
-      if (v.dir === 'out' && (v.tipo === 'risposta completa' || v.tipo === 'error')) aggiorna();
+    code: cfg.code,
+    maxRuns: MAX_RUNS,
+    getToken: () => login(c.server, c.user, decrypt(c)),
+    onStatus: (s, d) => { l.conn = { status: s === 'connected' ? 'connected' : s === 'error' ? 'error' : 'connecting', detail: d ?? '' }; refresh(); },
+    onTraffic: (v) => {
+      const entry = { id: ++trafficId, conn: c.name, ...v, runId: v.runId?.slice(0, 8) };
+      // A failed run stays visible on the connection card until the next one succeeds.
+      if (v.dir === 'out' && v.type === 'risposta completa') l.lastError = v.error ? (v.content ?? 'Richiesta fallita').slice(0, 200) : '';
+      else if (v.dir === 'out' && v.type === 'error') l.lastError = (v.content ?? 'Richiesta fallita').slice(0, 200);
+      traffic.push(entry);
+      if (traffic.length > MAX_TRAFFIC) traffic.shift();
+      win?.webContents.send('traffic', entry);
+      if (v.dir === 'out' && (v.type === 'risposta completa' || v.type === 'error')) refresh();
     },
-    onRun: (n) => { l.inUso = n; aggiorna(); },
+    onRun: (n) => { l.inUse = n; refresh(); },
   });
-  aggiorna();
+  refresh();
 }
-function accendi(id, on) {
-  const c = cfg.connessioni.find((x) => x.id === id);
+function setEnabled(id, on) {
+  const c = cfg.connections.find((x) => x.id === id);
   if (!c) return;
-  c.acceso = on; salva(); avvia(c);
+  c.enabled = on; save(); start(c);
 }
 
 // ---- finestra e icona
-function mostra() {
+function showWindow() {
   if (!win) {
     win = new BrowserWindow({
-      width: 460, height: 700, minWidth: 420, autoHideMenuBar: true, title: NOME_APP, icon: join(aqui, 'icon.png'),
-      webPreferences: { preload: join(aqui, 'preload.cjs'), contextIsolation: true, sandbox: true },
+      width: 460, height: 700, minWidth: 420, autoHideMenuBar: true, title: APP_NAME, icon: join(here, 'icon.png'),
+      webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
     });
-    win.loadFile(join(aqui, 'ui', 'index.html'));
-    // Chiudere la finestra non spegne i ponti: restano nella barra.
-    win.on('close', (e) => { if (!uscita) { e.preventDefault(); win.hide(); } });
+    win.loadFile(join(here, 'ui', 'index.html'));
+    // Closing the window does not stop the bridges: they stay in the tray.
+    win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
     win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   }
   win.show();
   win.focus();
 }
 
-ipcMain.handle('stato', () => stato());
-ipcMain.handle('traffico', () => traffico);
-ipcMain.handle('traffico-svuota', () => { traffico.length = 0; });
-ipcMain.handle('ricontrolla', () => controllaClaude());
-ipcMain.handle('aggiungi', async (_e, { nome, server, utente, password }) => {
+ipcMain.handle('state', () => snapshot());
+ipcMain.handle('traffic', () => traffic);
+ipcMain.handle('traffic-clear', () => { traffic.length = 0; });
+ipcMain.handle('recheck-claude', () => checkClaude());
+ipcMain.handle('add-connection', async (_e, { name, server, user, password }) => {
   server = String(server ?? '').trim().replace(/\/$/, '');
-  utente = String(utente ?? '').trim();
-  if (!/^https?:\/\//i.test(server)) return { errore: "L'indirizzo deve iniziare con http:// o https://" };
-  if (cfg.connessioni.some((c) => c.server === server && c.utente === utente)) return { errore: 'Questa connessione esiste già.' };
-  try { await login(server, utente, password); } catch (e) { return { errore: e.message }; }
-  const cifrata = cifra(password);
-  const c = { id: randomUUID(), nome: String(nome ?? '').trim() || server.replace(/^https?:\/\//i, ''), server, utente, password: cifrata, acceso: true };
-  cfg.connessioni.push(c);
-  salva();
-  avvia(c);
+  user = String(user ?? '').trim();
+  if (!/^https?:\/\//i.test(server)) return { error: "L'indirizzo deve iniziare con http:// o https://" };
+  if (cfg.connections.some((c) => c.server === server && c.user === user)) return { error: 'Questa connessione esiste già.' };
+  try { await login(server, user, password); } catch (e) { return { error: e.message }; }
+  const encrypted = encrypt(password);
+  const c = { id: randomUUID(), name: String(name ?? '').trim() || server.replace(/^https?:\/\//i, ''), server, user, password: encrypted, enabled: true };
+  cfg.connections.push(c);
+  save();
+  start(c);
   return {};
 });
-ipcMain.handle('rimuovi', (_e, id) => { ferma(id); cfg.connessioni = cfg.connessioni.filter((c) => c.id !== id); salva(); aggiorna(); });
-ipcMain.handle('accendi', (_e, id, on) => accendi(id, on));
-ipcMain.handle('avvio-auto', (_e, on) => {
-  cfg.avvioAuto = on; salva();
-  app.setLoginItemSettings({ openAtLogin: on, args: ['--nascosto'] });
-  aggiorna();
+ipcMain.handle('remove-connection', (_e, id) => { stop(id); cfg.connections = cfg.connections.filter((c) => c.id !== id); save(); refresh(); });
+ipcMain.handle('set-enabled', (_e, id, on) => setEnabled(id, on));
+ipcMain.handle('set-auto-start', (_e, on) => {
+  cfg.autoStart = on; save();
+  app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  refresh();
 });
-ipcMain.handle('accedi-claude', () => {
-  // Apre il login di Claude nel browser; a fine procedura si ricontrolla da solo.
+ipcMain.handle('login-claude', () => {
+  // Opens the Claude login in the browser; re-checks by itself when it finishes.
   const c = spawn('claude', ['auth', 'login'], { stdio: 'ignore' });
-  c.on('close', () => controllaClaude());
+  c.on('close', () => checkClaude());
 });
 
-app.on('second-instance', mostra);
-app.on('before-quit', () => { uscita = true; });
-app.on('window-all-closed', () => {}); // resta nella barra
+app.on('second-instance', showWindow);
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => {}); // stay in the tray
 
 app.whenReady().then(async () => {
-  tray = new Tray(nativeImage.createFromPath(join(aqui, 'icon.png')).resize({ width: 16, height: 16 }));
-  tray.on('click', mostra);
-  app.setLoginItemSettings({ openAtLogin: cfg.avvioAuto, args: ['--nascosto'] });
-  await controllaClaude();
-  for (const c of cfg.connessioni) avvia(c);
-  aggiorna();
-  // All'avvio con Windows resta nascosta solo se Claude e' a posto e c'e' almeno una connessione.
-  const nascosta = process.argv.includes('--nascosto') && claude.stato === 'ok' && cfg.connessioni.length > 0;
-  if (!nascosta) mostra();
+  tray = new Tray(nativeImage.createFromPath(join(here, 'icon.png')).resize({ width: 16, height: 16 }));
+  tray.on('click', showWindow);
+  app.setLoginItemSettings({ openAtLogin: cfg.autoStart, args: ['--hidden'] });
+  await checkClaude();
+  for (const c of cfg.connections) start(c);
+  refresh();
+  // When started by Windows, stay hidden only if Claude is fine and there is at least one connection.
+  // '--nascosto' is the argument registered by earlier versions.
+  const hidden = ['--hidden', '--nascosto'].some((a) => process.argv.includes(a)) && claude.status === 'ok' && cfg.connections.length > 0;
+  if (!hidden) showWindow();
 });

@@ -20,9 +20,9 @@ Dalla 0.1.8 (contenuto espandibile dalla 0.1.9) l'app ha due schede: «Connessio
 
 ## Come è fatto
 
-- `core/ponte.mjs`: opzione `onTraffico({ ts, dir, tipo, runId, dettaglio, ms, errore, contenuto })` di `creaPonte`; un'eccezione della UI non ferma il ponte.
-- `app/main.mjs`: buffer, canale IPC `traffico`, `traffico-svuota`; `app/preload.cjs` li espone come `window.ponte.traffico/svuotaTraffico/onTraffico`.
-- `app/ui/`: `app.js` disegna la lista, `stile.css` il terminale.
+- `core/bridge-client.mjs`: opzione `onTraffic({ ts, dir, type, runId, detail, ms, error, content })` di `createBridge`; un'eccezione della UI non ferma il ponte.
+- `app/main.mjs`: buffer, canale IPC `traffic`, `traffic-clear`; `app/preload.cjs` li espone come `window.tunnet.traffic/clearTraffic/onTraffic`.
+- `app/ui/`: `app.js` disegna la lista, `style.css` il terminale.
 
 ## Verifica
 

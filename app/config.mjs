@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
-// Le chiavi del file su disco restano quelle delle versioni precedenti (compatibilita' con le installazioni esistenti).
-const emptyConfig = () => ({ connessioni: [], avvioAuto: true, codice: '' });
+const emptyConfig = () => ({ connections: [], autoStart: true, code: '' });
+
+// Installations written by earlier versions use Italian keys: read them and write English ones from now on.
+const LEGACY_KEYS = { connessioni: 'connections', avvioAuto: 'autoStart', codice: 'code' };
+const LEGACY_CONNECTION_KEYS = { nome: 'name', utente: 'user', acceso: 'enabled' };
+const renameKeys = (obj, map) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [map[k] ?? k, v]));
 
 /**
  * Legge la configurazione. File assente: configurazione vuota. File illeggibile o corrotto: se ne salva una copia
@@ -19,28 +23,30 @@ export function loadConfig(file) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('non e\' un oggetto');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
   } catch (e) {
     return { config: emptyConfig(), warning: { kind: 'corrupt', backup: backupOf(file), detail: e.message } };
   }
-  const config = { ...emptyConfig(), ...parsed };
-  if (!Array.isArray(config.connessioni)) config.connessioni = [];
-  // Versione 0.1: una sola connessione nei campi piatti.
+  const config = { ...emptyConfig(), ...renameKeys(parsed, LEGACY_KEYS) };
+  config.connections = Array.isArray(config.connections)
+    ? config.connections.map((c) => renameKeys(c, LEGACY_CONNECTION_KEYS))
+    : [];
+  // Version 0.1: a single connection in flat fields.
   if (parsed.server && parsed.utente && !parsed.connessioni) {
-    config.connessioni = [{ id: randomUUID(), nome: 'Server', server: parsed.server, utente: parsed.utente, password: parsed.password, acceso: parsed.acceso !== false }];
+    config.connections = [{ id: randomUUID(), name: 'Server', server: parsed.server, user: parsed.utente, password: parsed.password, enabled: parsed.acceso !== false }];
   }
   return { config, warning: null };
 }
 
 function backupOf(file) {
-  const backup = `${file}.corrotto-${Date.now()}`;
+  const backup = `${file}.corrupt-${Date.now()}`;
   try { copyFileSync(file, backup); return backup; } catch { return null; }
 }
 
 /** Scrittura atomica: file temporaneo nella stessa cartella e rename, cosi' un crash non lascia un file a meta'. */
 export function saveConfig(file, config) {
   const tmp = `${file}.tmp`;
-  const data = JSON.stringify({ connessioni: config.connessioni, avvioAuto: config.avvioAuto, codice: config.codice });
+  const data = JSON.stringify({ connections: config.connections, autoStart: config.autoStart, code: config.code });
   try {
     writeFileSync(tmp, data, { mode: 0o600 });
     renameSync(tmp, file);
