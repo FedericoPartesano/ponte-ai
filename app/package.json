@@ -1,7 +1,7 @@
 {
   "name": "@tunnet-ai/app",
   "productName": "Tunnet AI",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "author": "Federico Partesano",
   "type": "module",
@@ -64,5 +64,5 @@
     "type": "git",
     "url": "https://github.com/FedericoPartesano/tunnet-ai.git"
   },
-  "shortVersionWindows": "0.1.9"
+  "shortVersionWindows": "0.1.10"
 }
